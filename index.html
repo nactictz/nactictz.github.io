@@ -78,21 +78,30 @@
   </section>
 
   <section id="verlauf" class="hidden">
-    <div class="card"><h2>Trainingsverlauf</h2><div id="historyList" class="empty">Noch keine abgeschlossenen Übungen.</div><div class="actions"><button class="secondary" id="exportData">Daten exportieren</button><button class="danger" id="clearData">Alle Daten löschen</button></div></div>
+    <div class="card"><h2>Trainingsverlauf</h2><div id="historyList" class="empty">Noch keine abgeschlossenen Übungen.</div><div class="actions"><button class="secondary" id="exportData">Daten exportieren</button><button class="secondary" id="importDataButton">Daten importieren</button><input id="importDataFile" type="file" accept=".json,application/json" hidden><button class="danger" id="clearData">Alle Daten löschen</button></div></div>
   </section>
 </main>
 <footer>Deine Daten bleiben auf diesem Gerät gespeichert.</footer>
 <script>
 const $ = id => document.getElementById(id);
-const todayISO = () => new Date().toISOString().slice(0,10);
+const todayISO = () => {const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 const today = () => new Date().toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
 const defaults = ['Brustpresse','Latzug','Rudermaschine','Beinpresse','Beinstrecker','Beinbeuger','Schulterpresse','Butterfly'];
-let data = JSON.parse(localStorage.getItem('gymTrackerData') || 'null') || {machines:defaults.map((name,i)=>({id:i+1,name})),history:[]};
+const emptyData=()=>({machines:defaults.map((name,i)=>({id:i+1,name})),history:[]});
+function normalizeData(raw){
+ if(!raw||typeof raw!=='object'||!Array.isArray(raw.machines)||!Array.isArray(raw.history))throw new Error('JSON must contain machines and history lists.');
+ const ids=new Set(),names=new Set();
+ const machines=raw.machines.map((m,i)=>{const id=Number(m?.id),name=String(m?.name||'').trim();if(!Number.isSafeInteger(id)||id<1||!name||name.length>100||ids.has(id)||names.has(name.toLocaleLowerCase()))throw new Error(`Machine ${i+1} has an invalid or duplicate ID or name.`);ids.add(id);names.add(name.toLocaleLowerCase());return{id,name};});
+ const history=raw.history.map((h,i)=>{const machine=String(h?.machine||'').trim(),dateISO=String(h?.dateISO||'').trim(),sets=h?.sets;if(!machine||!Array.isArray(sets)||!sets.length)throw new Error(`Workout ${i+1} is incomplete.`);const date=dateISO||String(h.date||'');if(!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)&&!/^\d{2}\.\d{2}\.\d{4}$/.test(date))throw new Error(`Workout ${i+1} has an invalid date.`);const cleanSets=sets.map((s,j)=>{const weight=Number(s?.weight),reps=Number(s?.reps);if(!Number.isFinite(weight)||weight<0||!Number.isInteger(reps)||reps<1)throw new Error(`Set ${j+1} in workout ${i+1} is invalid.`);return{weight,reps};});return{machine,date,dateISO:/^\d{4}-\d{2}-\d{2}$/.test(dateISO)?dateISO:undefined,sets:cleanSets};});
+ return{machines,history};
+}
+function loadData(){try{const raw=localStorage.getItem('gymTrackerData');return raw?normalizeData(JSON.parse(raw)):emptyData();}catch(e){console.warn('Gespeicherte Trainingsdaten konnten nicht geladen werden:',e);return emptyData();}}
+let data=loadData();
 let current = [];
 let nextId = Math.max(0,...data.machines.map(m=>m.id))+1;
 let activeMachine = null;
 let activeMetric = 'weight';
-function save(){localStorage.setItem('gymTrackerData',JSON.stringify(data));}
+function save(){try{localStorage.setItem('gymTrackerData',JSON.stringify(data));return true;}catch(e){alert('Speichern fehlgeschlagen. Der lokale Speicher ist möglicherweise voll.');return false;}}
 function selected(){return data.machines.find(m=>m.id===Number($('machineSelect').value));}
 function renderMachines(){
   const old=$('machineSelect').value;
@@ -205,8 +214,9 @@ $('machineSelect').onchange=()=>renderLastWorkout();
 $('statsMachine').onchange=renderStats;
 document.querySelectorAll('.metric').forEach(b=>b.onclick=()=>{activeMetric=b.dataset.metric;document.querySelectorAll('.metric').forEach(x=>x.classList.toggle('active',x===b));renderStats();});
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));['training','maschinen','statistik','verlauf'].forEach(id=>$(id).classList.toggle('hidden',id!==b.dataset.tab));if(b.dataset.tab==='statistik')renderStats();if(b.dataset.tab==='training')renderLastWorkout();});
-$('exportData').onclick=()=>{const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='gym-tracker-export.json';a.click();URL.revokeObjectURL(a.href);};
-$('clearData').onclick=()=>{if(confirm('Wirklich alle Maschinen und Trainingsdaten löschen?')){data={machines:[],history:[]};current=[];activeMachine=null;save();renderMachines();renderCurrent();renderHistory();renderStats();}};
+$('exportData').onclick=()=>{const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='gym-tracker-export.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
+$('importDataButton').onclick=()=>$('importDataFile').click();
+$('importDataFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const imported=normalizeData(JSON.parse(await file.text()));if(!confirm('Import '+file.name+': '+imported.machines.length+' Maschinen und '+imported.history.length+' Trainings übernehmen? Die aktuellen Daten werden ersetzt.'))return;data=imported;current=[];activeMachine=null;nextId=Math.max(0,...data.machines.map(m=>m.id))+1;if(!save())return;renderMachines();renderCurrent();renderHistory();renderStats();alert('Daten wurden importiert.');}catch(err){alert('Import fehlgeschlagen: '+err.message);}finally{e.target.value='';}};$('clearData').onclick=()=>{if(confirm('Wirklich alle Maschinen und Trainingsdaten löschen?')){data={machines:[],history:[]};current=[];activeMachine=null;save();renderMachines();renderCurrent();renderHistory();renderStats();}};
 renderMachines();renderCurrent();renderHistory();renderStats();
 if('serviceWorker' in navigator && location.protocol!=='file:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script>
