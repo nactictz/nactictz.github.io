@@ -1,17 +1,16 @@
 # Gym Tracker PWA
 
 ## Lokal testen
-Die App benötigt einen lokalen Webserver (Service Worker funktionieren nicht zuverlässig über `file://`).
-Im Ordner ausführen:
+Die App benoetigt einen lokalen Webserver (Service Worker funktionieren nicht zuverlaessig ueber `file://`). Im Ordner ausfuehren:
 
 ```bash
 python -m http.server 8000
 ```
 
-Dann `http://localhost:8000` im Browser öffnen.
+Dann `http://localhost:8000` im Browser oeffnen.
 
 ## Installieren
-- Android/Chrome: Menü → „App installieren“ oder „Zum Startbildschirm hinzufügen“.
-- iPhone/iPad: in Safari öffnen → Teilen → „Zum Home-Bildschirm“.
+- Android/Chrome: Menue > "App installieren" oder "Zum Startbildschirm hinzufuegen".
+- iPhone/iPad: in Safari oeffnen > Teilen > "Zum Home-Bildschirm".
 
-Die App speichert Daten lokal im Browser. Über „Daten exportieren“ kannst du ein JSON-Backup erstellen.
+Die App speichert Daten lokal im Browser. Ueber "Daten exportieren" kannst du ein JSON-Backup erstellen. Ueber "Daten importieren" laesst sich ein Backup oder `beispieldaten-statistik.json` einlesen. Der Import ersetzt die aktuell gespeicherten Daten und fragt vorher nach Bestaetigung.
