@@ -2,9 +2,9 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111827">
-  <meta name="description" content="Offline-Tracker für Gewicht und Wiederholungen an Gym-Maschinen.">
+  <meta name="description" content="Offline-Tracker fuer Gewicht und Wiederholungen an Gym-Maschinen.">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <title>Gym Tracker</title>
@@ -21,16 +21,40 @@
     .machine-row,.set-row,.history-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}.machine-row:last-child,.set-row:last-child,.history-row:last-child{border-bottom:0}
     .muted{color:var(--muted);font-size:13px}.big{font-size:20px;font-weight:750}.pill{font-size:12px;color:var(--accent);background:#193329;padding:4px 8px;border-radius:20px}
     .empty{color:var(--muted);text-align:center;padding:22px 8px}.hidden{display:none!important}.set-row span{font-variant-numeric:tabular-nums}.smallbtn{padding:7px 10px;font-size:13px}
+    .last-workout{margin-top:14px;padding:12px;border-radius:12px;background:#101a2b;border:1px solid var(--line)}.last-workout strong{color:var(--accent)}
+    .stats-summary{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0}.stat-chip{flex:1;min-width:120px;padding:11px;background:#101a2b;border:1px solid var(--line);border-radius:12px}.stat-chip b{display:block;font-size:20px;margin-top:3px}
+    .chart-wrap{width:100%;overflow:hidden;margin-top:10px}.chart-wrap svg{width:100%;height:auto;display:block}.chart-grid{stroke:#33415a;stroke-width:1}.chart-axis{fill:#a8b3c7;font-size:11px}.chart-line{fill:none;stroke:#8bdbb0;stroke-width:2.5}.trend-line{fill:none;stroke:#f2c879;stroke-width:2;stroke-dasharray:6 5}.chart-dot{fill:#8bdbb0;stroke:#0b1020;stroke-width:2}
+    .metric.active{background:#8bdbb0;color:#10251c;border-color:#8bdbb0}
     footer{text-align:center;color:var(--muted);font-size:12px;padding:8px 16px 25px}
+    button,input,select{-webkit-tap-highlight-color:transparent}
+    button{min-height:44px;touch-action:manipulation}
     @media(min-width:620px){.two{display:grid;grid-template-columns:1fr 1fr;gap:13px}.two .card{margin-bottom:0}}
+    @media(max-width:600px){
+      body{min-height:100svh;padding-top:env(safe-area-inset-top)}
+      header{padding:18px 18px 12px}
+      h1{font-size:26px}
+      main{padding:6px 12px calc(105px + env(safe-area-inset-bottom))}
+      .tabs{position:fixed;z-index:10;left:0;right:0;bottom:0;gap:5px;margin:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#0b1020eF;border-top:1px solid var(--line);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+      .tab{min-width:0;min-height:46px;padding:8px 4px;border-radius:10px;font-size:12px;white-space:nowrap}
+      .card{padding:14px;border-radius:15px}
+      .grid{gap:8px}
+      .actions button{flex:1 1 135px}
+      .smallbtn{min-width:44px;min-height:44px;padding:8px}
+      .machine-row,.set-row,.history-row{gap:7px}
+      .history-row>div{min-width:0;overflow-wrap:anywhere}
+      .stats-summary{gap:8px}
+      .stat-chip{min-width:calc(50% - 4px)}
+      footer{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+    }
   </style>
 </head>
 <body>
-<header><h1>Gym Tracker</h1><p>Maschinen, Gewicht und Wiederholungen – auch offline.</p></header>
+<header><h1>Gym Tracker</h1><p>Maschinen, Gewicht und Wiederholungen, auch offline.</p></header>
 <main>
   <nav class="tabs">
     <button class="tab active" data-tab="training">Training</button>
     <button class="tab" data-tab="maschinen">Maschinen</button>
+    <button class="tab" data-tab="statistik">Statistik</button>
     <button class="tab" data-tab="verlauf">Verlauf</button>
   </nav>
 
@@ -44,6 +68,7 @@
       </div>
       <div class="actions"><button id="addSet">Satz speichern</button><button class="secondary" id="finishExercise">Übung abschließen</button></div>
       <p class="muted" id="entryHint">Wähle eine Maschine und speichere deinen Satz.</p>
+      <div id="lastWorkout" class="last-workout"></div>
     </div>
     <div class="card"><h2>Aktuelle Übung</h2><div id="currentSets" class="empty">Noch keine Sätze gespeichert.</div></div>
   </section>
@@ -57,20 +82,45 @@
     <div class="card"><h2>Deine Maschinen</h2><div id="machineList"></div></div>
   </section>
 
+  <section id="statistik" class="hidden">
+    <div class="card">
+      <h2>Maschinen-Statistik</h2>
+      <div class="field"><label for="statsMachine">Maschine auswählen</label><select id="statsMachine"></select></div>
+      <div class="actions">
+        <button class="secondary metric active" data-metric="weight">Max. Gewicht</button>
+        <button class="secondary metric" data-metric="reps">Wiederholungen</button>
+      </div>
+      <div id="statsSummary" class="stats-summary"></div>
+      <div id="statsChart" class="chart-wrap"></div>
+      <p class="muted" id="chartNote">Jeder Punkt steht für einen Trainingstag. Die gestrichelte Linie zeigt den linearen Trend.</p>
+    </div>
+  </section>
+
   <section id="verlauf" class="hidden">
-    <div class="card"><h2>Trainingsverlauf</h2><div id="historyList" class="empty">Noch keine abgeschlossenen Übungen.</div><div class="actions"><button class="secondary" id="exportData">Daten exportieren</button><button class="danger" id="clearData">Alle Daten löschen</button></div></div>
+    <div class="card"><h2>Trainingsverlauf</h2><div id="historyList" class="empty">Noch keine abgeschlossenen Übungen.</div><div class="actions"><button class="secondary" id="exportData">Daten exportieren</button><button class="secondary" id="importDataButton">Daten importieren</button><input id="importDataFile" type="file" accept=".json,application/json" hidden><button class="danger" id="clearData">Alle Daten löschen</button></div></div>
   </section>
 </main>
 <footer>Deine Daten bleiben auf diesem Gerät gespeichert.</footer>
 <script>
 const $ = id => document.getElementById(id);
+const todayISO = () => {const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 const today = () => new Date().toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
 const defaults = ['Brustpresse','Latzug','Rudermaschine','Beinpresse','Beinstrecker','Beinbeuger','Schulterpresse','Butterfly'];
-let data = JSON.parse(localStorage.getItem('gymTrackerData') || 'null') || {machines:defaults.map((name,i)=>({id:i+1,name})),history:[]};
+const emptyData=()=>({machines:defaults.map((name,i)=>({id:i+1,name})),history:[]});
+function normalizeData(raw){
+ if(!raw||typeof raw!=='object'||!Array.isArray(raw.machines)||!Array.isArray(raw.history))throw new Error('JSON must contain machines and history lists.');
+ const ids=new Set(),names=new Set();
+ const machines=raw.machines.map((m,i)=>{const id=Number(m?.id),name=String(m?.name||'').trim();if(!Number.isSafeInteger(id)||id<1||!name||name.length>100||ids.has(id)||names.has(name.toLocaleLowerCase()))throw new Error(`Machine ${i+1} has an invalid or duplicate ID or name.`);ids.add(id);names.add(name.toLocaleLowerCase());return{id,name};});
+ const history=raw.history.map((h,i)=>{const machine=String(h?.machine||'').trim(),dateISO=String(h?.dateISO||'').trim(),sets=h?.sets;if(!machine||!Array.isArray(sets)||!sets.length)throw new Error(`Workout ${i+1} is incomplete.`);const date=dateISO||String(h.date||'');if(!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)&&!/^\d{2}\.\d{2}\.\d{4}$/.test(date))throw new Error(`Workout ${i+1} has an invalid date.`);const cleanSets=sets.map((s,j)=>{const weight=Number(s?.weight),reps=Number(s?.reps);if(!Number.isFinite(weight)||weight<0||!Number.isInteger(reps)||reps<1)throw new Error(`Set ${j+1} in workout ${i+1} is invalid.`);return{weight,reps};});return{machine,date,dateISO:/^\d{4}-\d{2}-\d{2}$/.test(dateISO)?dateISO:undefined,sets:cleanSets};});
+ return{machines,history};
+}
+function loadData(){try{const raw=localStorage.getItem('gymTrackerData');return raw?normalizeData(JSON.parse(raw)):emptyData();}catch(e){console.warn('Gespeicherte Trainingsdaten konnten nicht geladen werden:',e);return emptyData();}}
+let data=loadData();
 let current = [];
 let nextId = Math.max(0,...data.machines.map(m=>m.id))+1;
 let activeMachine = null;
-function save(){localStorage.setItem('gymTrackerData',JSON.stringify(data));}
+let activeMetric = 'weight';
+function save(){try{localStorage.setItem('gymTrackerData',JSON.stringify(data));return true;}catch(e){alert('Speichern fehlgeschlagen. Der lokale Speicher ist möglicherweise voll.');return false;}}
 function selected(){return data.machines.find(m=>m.id===Number($('machineSelect').value));}
 function renderMachines(){
   const old=$('machineSelect').value;
@@ -79,14 +129,91 @@ function renderMachines(){
   if(!$('machineSelect').value && data.machines.length)$('machineSelect').value=data.machines[0].id;
   $('machineList').innerHTML=data.machines.length?data.machines.map(m=>`<div class="machine-row"><span>${escapeHtml(m.name)}</span><button class="danger smallbtn" data-remove="${m.id}">Entfernen</button></div>`).join(''):'<div class="empty">Noch keine Maschinen angelegt.</div>';
   $('addSet').disabled=!data.machines.length;
+  renderStatsMachineOptions();
+  renderLastWorkout();
 }
 function renderCurrent(){
   $('currentSets').innerHTML=current.length?current.map((s,i)=>`<div class="set-row"><span><b>Satz ${i+1}</b></span><span>${s.weight} kg</span><span>${s.reps} Wdh.</span><button class="danger smallbtn" data-delset="${i}">×</button></div>`).join(''):'<div class="empty">Noch keine Sätze gespeichert.</div>';
 }
 function renderHistory(){
-  $('historyList').innerHTML=data.history.length?[...data.history].reverse().map((h,i)=>`<div class="history-row"><div><b>${escapeHtml(h.machine)}</b><div class="muted">${h.date} · ${h.sets.length} Sätze</div><div class="muted">${h.sets.map(s=>`${s.weight} kg × ${s.reps}`).join('  ·  ')}</div></div><span class="pill">${Math.max(...h.sets.map(s=>s.weight))} kg</span></div>`).join(''):'<div class="empty">Noch keine abgeschlossenen Übungen.</div>';
+  $('historyList').innerHTML=data.history.length?[...data.history].reverse().map(h=>`<div class="history-row"><div><b>${escapeHtml(h.machine)}</b><div class="muted">${h.date} · ${h.sets.length} Sätze</div><div class="muted">${h.sets.map(s=>`${s.weight} kg × ${s.reps}`).join('  ·  ')}</div></div><span class="pill">${Math.max(...h.sets.map(s=>s.weight))} kg</span></div>`).join(''):'<div class="empty">Noch keine abgeschlossenen Übungen.</div>';
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function dateKey(h){
+  if(h.dateISO)return h.dateISO;
+  const m=String(h.date||'').match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+  if(m)return `${m[3]}-${m[2]}-${m[1]}`;
+  const d=new Date(h.date||0);return Number.isNaN(d.getTime())?todayISO():d.toISOString().slice(0,10);
+}
+function getDailyStats(machineName){
+  const byDay=new Map();
+  data.history.filter(h=>h.machine===machineName && Array.isArray(h.sets) && h.sets.length).forEach(h=>{
+    const key=dateKey(h), maxWeight=Math.max(...h.sets.map(s=>Number(s.weight)||0));
+    const repsAtMax=Math.max(...h.sets.filter(s=>(Number(s.weight)||0)===maxWeight).map(s=>Number(s.reps)||0));
+    const prev=byDay.get(key);
+    if(!prev || maxWeight>prev.weight || (maxWeight===prev.weight && repsAtMax>prev.reps))byDay.set(key,{date:key,weight:maxWeight,reps:repsAtMax});
+  });
+  return [...byDay.values()].sort((a,b)=>a.date.localeCompare(b.date));
+}
+function renderLastWorkout(){
+  const m=selected();
+  if(!m){$('lastWorkout').innerHTML='';return;}
+  const points=getDailyStats(m.name);
+  const last=points[points.length-1];
+  $('lastWorkout').innerHTML=last?`<div class="muted">Letztes Training · ${formatDate(last.date)}</div><div style="margin-top:5px"><strong>${last.weight} kg</strong> · ${last.reps} Wiederholungen bei diesem Gewicht</div>`:'<div class="muted">Für diese Maschine gibt es noch kein abgeschlossenes Training.</div>';
+}
+function renderStatsMachineOptions(){
+  const select=$('statsMachine');if(!select)return;
+  const old=select.value;
+  select.innerHTML=data.machines.map(m=>`<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)}</option>`).join('');
+  if(data.machines.some(m=>m.name===old))select.value=old;
+  else if(data.machines.length)select.value=data.machines[0].name;
+  renderStats();
+}
+function formatDate(key){const [y,m,d]=key.split('-');return `${d}.${m}.${y}`;}
+function linearTrend(points, key){
+  if(points.length<2)return null;
+  const xs=points.map(p=>new Date(p.date+'T12:00:00').getTime()/86400000);
+  const ys=points.map(p=>p[key]);
+  const mx=xs.reduce((a,b)=>a+b,0)/xs.length,my=ys.reduce((a,b)=>a+b,0)/ys.length;
+  const denom=xs.reduce((s,x)=>s+(x-mx)**2,0);
+  const slope=denom?xs.reduce((s,x,i)=>s+(x-mx)*(ys[i]-my),0)/denom:0;
+  return {at:x=>my+slope*(x-mx),xs};
+}
+function renderStats(){
+  if(!$('statsChart'))return;
+  const machine=$('statsMachine').value;
+  const points=machine?getDailyStats(machine):[];
+  const key=activeMetric;
+  const values=points.map(p=>p[key]);
+  const unit=key==='weight'?'kg':'Wdh.';
+  const label=key==='weight'?'Maximales Gewicht':'Wiederholungen beim Maximalgewicht';
+  if(!machine || !points.length){
+    $('statsSummary').innerHTML='';
+    $('statsChart').innerHTML='<div class="empty">Noch keine abgeschlossenen Trainingstage für diese Maschine.</div>';
+    return;
+  }
+  const last=points[points.length-1],best=Math.max(...values);
+  $('statsSummary').innerHTML=`<div class="stat-chip"><span class="muted">Letztes Training</span><b>${last[key]} ${unit}</b><span class="muted">${formatDate(last.date)}</span></div><div class="stat-chip"><span class="muted">Bester Wert</span><b>${best} ${unit}</b><span class="muted">${label}</span></div><div class="stat-chip"><span class="muted">Trainingstage</span><b>${points.length}</b><span class="muted">mit Eintrag</span></div>`;
+  const W=640,H=330,L=58,R=22,T=20,B=55,plotW=W-L-R,plotH=H-T-B;
+  const times=points.map(p=>new Date(p.date+'T12:00:00').getTime());
+  let minY=Math.min(...values),maxY=Math.max(...values);
+  if(minY===maxY){minY=Math.max(0,minY-1);maxY=maxY+1;}
+  const pad=(maxY-minY)*0.16;minY=Math.max(0,minY-pad);maxY=maxY+pad;
+  const minX=times[0],maxX=times[times.length-1];
+  const x=i=>L+(maxX===minX?plotW/2:(times[i]-minX)/(maxX-minX))*plotW;
+  const y=v=>T+(maxY-v)/(maxY-minY)*plotH;
+  const trend=linearTrend(points,key);
+  let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label} im zeitlichen Verlauf">`;
+  for(let i=0;i<=4;i++){const val=minY+(maxY-minY)*i/4, yy=y(val);svg+=`<line class="chart-grid" x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}"/><text class="chart-axis" x="${L-9}" y="${yy+4}" text-anchor="end">${Number(val.toFixed(1))}</text>`;}
+  const ticks=points.length===1?[0]:[0,Math.floor((points.length-1)/2),points.length-1].filter((v,i,a)=>a.indexOf(v)===i);
+  ticks.forEach(i=>{svg+=`<text class="chart-axis" x="${x(i)}" y="${H-23}" text-anchor="middle">${formatDate(points[i].date)}</text>`;});
+  svg+=`<text class="chart-axis" x="14" y="${T+plotH/2}" transform="rotate(-90 14 ${T+plotH/2})" text-anchor="middle">${unit}</text>`;
+  if(points.length>1)svg+=`<polyline class="chart-line" points="${points.map((p,i)=>`${x(i)},${y(p[key])}`).join(' ')}"/>`;
+  if(trend){const t0=trend.at(trend.xs[0]),t1=trend.at(trend.xs[trend.xs.length-1]);svg+=`<line class="trend-line" x1="${L}" y1="${y(t0)}" x2="${W-R}" y2="${y(t1)}"/>`;}
+  points.forEach((p,i)=>{svg+=`<circle class="chart-dot" cx="${x(i)}" cy="${y(p[key])}" r="5"><title>${formatDate(p.date)}: ${p[key]} ${unit}</title></circle>`;});
+  svg+='</svg>';$('statsChart').innerHTML=svg;
+}
 $('addSet').onclick=()=>{
  const m=selected(),weight=Number($('weight').value),reps=Number($('reps').value);
  if(!m){$('entryHint').textContent='Lege zuerst eine Maschine an.';return;}
@@ -97,15 +224,19 @@ $('addSet').onclick=()=>{
 $('finishExercise').onclick=()=>{
  if(!current.length){$('entryHint').textContent='Es gibt noch keine Sätze zum Abschließen.';return;}
  const m=data.machines.find(x=>x.id===activeMachine);
- data.history.push({machine:m?.name||'Gelöschte Maschine',date:today(),sets:[...current]});save();current=[];activeMachine=null;renderCurrent();renderHistory();$('entryHint').textContent='Übung wurde im Verlauf gespeichert.';
+ data.history.push({machine:m?.name||'Gelöschte Maschine',date:today(),dateISO:todayISO(),sets:[...current]});save();current=[];activeMachine=null;renderCurrent();renderHistory();renderLastWorkout();renderStats();$('entryHint').textContent='Übung wurde im Verlauf gespeichert.';
 };
 $('addMachine').onclick=()=>{const name=$('machineName').value.trim();if(!name)return;if(data.machines.some(m=>m.name.toLowerCase()===name.toLowerCase())){alert('Diese Maschine gibt es bereits.');return;}data.machines.push({id:nextId++,name});$('machineName').value='';save();renderMachines();};
 $('machineList').onclick=e=>{const id=Number(e.target.dataset.remove);if(!id)return;if(activeMachine===id&&current.length){alert('Schließe zuerst die aktuelle Übung ab.');return;}data.machines=data.machines.filter(m=>m.id!==id);save();renderMachines();};
 $('currentSets').onclick=e=>{const i=Number(e.target.dataset.delset);if(e.target.dataset.delset===undefined)return;current.splice(i,1);if(!current.length)activeMachine=null;renderCurrent();};
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));['training','maschinen','verlauf'].forEach(id=>$(id).classList.toggle('hidden',id!==b.dataset.tab));});
-$('exportData').onclick=()=>{const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='gym-tracker-export.json';a.click();URL.revokeObjectURL(a.href);};
-$('clearData').onclick=()=>{if(confirm('Wirklich alle Maschinen und Trainingsdaten löschen?')){data={machines:[],history:[]};current=[];activeMachine=null;save();renderMachines();renderCurrent();renderHistory();}};
-renderMachines();renderCurrent();renderHistory();
+$('machineSelect').onchange=()=>renderLastWorkout();
+$('statsMachine').onchange=renderStats;
+document.querySelectorAll('.metric').forEach(b=>b.onclick=()=>{activeMetric=b.dataset.metric;document.querySelectorAll('.metric').forEach(x=>x.classList.toggle('active',x===b));renderStats();});
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));['training','maschinen','statistik','verlauf'].forEach(id=>$(id).classList.toggle('hidden',id!==b.dataset.tab));if(b.dataset.tab==='statistik')renderStats();if(b.dataset.tab==='training')renderLastWorkout();});
+$('exportData').onclick=()=>{const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='gym-tracker-export.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
+$('importDataButton').onclick=()=>$('importDataFile').click();
+$('importDataFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const imported=normalizeData(JSON.parse(await file.text()));if(!confirm('Import '+file.name+': '+imported.machines.length+' Maschinen und '+imported.history.length+' Trainings übernehmen? Die aktuellen Daten werden ersetzt.'))return;data=imported;current=[];activeMachine=null;nextId=Math.max(0,...data.machines.map(m=>m.id))+1;if(!save())return;renderMachines();renderCurrent();renderHistory();renderStats();alert('Daten wurden importiert.');}catch(err){alert('Import fehlgeschlagen: '+err.message);}finally{e.target.value='';}};$('clearData').onclick=()=>{if(confirm('Wirklich alle Maschinen und Trainingsdaten löschen?')){data={machines:[],history:[]};current=[];activeMachine=null;save();renderMachines();renderCurrent();renderHistory();renderStats();}};
+renderMachines();renderCurrent();renderHistory();renderStats();
 if('serviceWorker' in navigator && location.protocol!=='file:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script>
 </body></html>
